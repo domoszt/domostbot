@@ -1,19 +1,14 @@
 {
     "1269085403483344957": {
-        "carteira": 401.0,
-        "banco": 1107.0,
+        "carteira": 0.09,
+        "banco": 0.0,
         "cc_stats": {
             "jogos": 48,
             "vitorias": 15,
             "total_apostado": 138378,
             "lucro_total": 12473.349999999999
         },
-        "acoes": {
-            "AMZN": {
-                "quantidade": 2,
-                "preco_medio_compra": 486.45
-            }
-        }
+        "acoes": {}
     },
     "907306461837799465": {
         "carteira": 13,
@@ -26,10 +21,10 @@
             "lucro_total": 0
         }
     },
-    "cofre_impostos": 3989.4882999999995,
+    "cofre_impostos": 12246.24,
     "impostos_diarios": {
-        "jogos": 49.5,
-        "mercado": 24.500499999999995
+        "jogos": 8281.5,
+        "mercado": 49.25
     },
     "1406271417586024469": {
         "carteira": 495,

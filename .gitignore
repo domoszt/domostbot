@@ -1,10 +1,18 @@
-# Ignorar o ficheiro de segredos
+# Segredos
 .env
 
-# Ignorar ficheiros de cache do Python
-__pycache__/
-*.pyc
+# Ambientes virtuais
+.venv/
+venv/
 
-# Ignorar ficheiros de log ou outros dados gerados
+# Cache do Python e pytest
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Logs e arquivos temporários
 *.log
+*.log.*
+*.tmp
 grafico.png
+grafico_*.png

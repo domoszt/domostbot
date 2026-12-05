@@ -4,143 +4,190 @@
 Ponto de entrada principal para o Domost Bot.
 
 Este script é responsável por:
-1. Configurar o logging para monitoramento.
-2. Carregar variáveis de ambiente (como o token do bot).
-3. Definir as intenções (Intents) e inicializar o cliente do bot.
-4. Carregar todas as extensões (cogs) da pasta /cogs.
-5. Implementar um manipulador de erros global.
+1. Configurar o logging global (bot e todos os cogs) com rotação de arquivo.
+2. Carregar variáveis de ambiente.
+3. Definir as intenções (Intents) e inicializar o cliente.
+4. Carregar todas as extensões (cogs) da pasta /cogs, ignorando scripts internos.
+5. Implementar o manipulador de erros global.
 6. Iniciar a conexão do bot com a API do Discord.
 """
 
-# --- 1. Imports ---
 import asyncio
 import logging
+from logging.handlers import RotatingFileHandler
 import os
-import traceback
-from typing import NoReturn
+from pathlib import Path
 
 import discord
 from discord.ext import commands
 from dotenv import load_dotenv
 
-# --- 2. Configuração do Logging ---
-# Configura o logger para exibir logs no console e em um arquivo.
-# Isso é mais robusto que usar 'print()'.
-log_formatter = logging.Formatter('%(asctime)s:%(levelname)s:%(name)s: %(message)s')
-log_handler = logging.FileHandler(filename='domostbot.log', encoding='utf-8', mode='w')
-log_handler.setFormatter(log_formatter)
+BASE_DIR = Path(__file__).resolve().parent
+COGS_DIR = BASE_DIR / "cogs"
+LOG_FILE = BASE_DIR / "domostbot.log"
 
-stream_handler = logging.StreamHandler()
-stream_handler.setFormatter(log_formatter)
-
-logger = logging.getLogger('discord')
-logger.setLevel(logging.INFO)
-logger.addHandler(log_handler)
-logger.addHandler(stream_handler)
+logger = logging.getLogger("domostbot")
 
 
-# --- 3. Configuração Inicial do Bot ---
+def configure_logging() -> None:
+    """Configura o root logger para capturar logs do discord.py e de todos os cogs."""
+    root_logger = logging.getLogger()
+    if root_logger.handlers:
+        return
 
-# Carrega as variáveis de ambiente do arquivo .env
-load_dotenv()
-DISCORD_TOKEN = os.getenv('DISCORD_TOKEN')
+    log_formatter = logging.Formatter("%(asctime)s:%(levelname)s:%(name)s: %(message)s")
 
-if not DISCORD_TOKEN:
-    logger.critical("ERRO CRÍTICO: O 'DISCORD_TOKEN' não foi encontrado no ambiente.")
-    # Usar exit() aqui é aceitável, pois o bot não pode funcionar sem o token.
-    exit("Token não configurado. O bot não pode iniciar.")
+    file_handler = RotatingFileHandler(
+        filename=LOG_FILE,
+        maxBytes=5 * 1024 * 1024,
+        backupCount=3,
+        encoding="utf-8",
+    )
+    file_handler.setFormatter(log_formatter)
 
-# Define as permissões (Intents) necessárias para o bot.
-# É uma boa prática solicitar apenas as intents que você realmente precisa.
-intents = discord.Intents.default()
-intents.message_content = True  # Necessário para ler o conteúdo das mensagens.
-intents.members = True          # Necessário para eventos de membros (entrada/saída).
+    stream_handler = logging.StreamHandler()
+    stream_handler.setFormatter(log_formatter)
+
+    root_logger.setLevel(logging.INFO)
+    root_logger.addHandler(file_handler)
+    root_logger.addHandler(stream_handler)
+
+    # Mantém o logger interno do discord.py em INFO sem duplicar handlers
+    logging.getLogger("discord").setLevel(logging.INFO)
 
 
-# --- 4. Inicialização do Bot ---
+def create_intents() -> discord.Intents:
+    intents = discord.Intents.default()
+    intents.message_content = True
+    intents.members = True
+    return intents
+
 
 class DomostBot(commands.Bot):
-    """Subclasse de commands.Bot para adicionar atributos personalizados."""
-    def __init__(self):
-        super().__init__(command_prefix='!', intents=intents, help_command=None)
-        # O Lock previne condições de corrida ao acessar/modificar
-        # recursos compartilhados, como arquivos de economia.
+    """Subclasse de commands.Bot com carregamento automático de cogs e tratamento global de erros."""
+
+    def __init__(self, command_prefix: str = "!"):
+        super().__init__(
+            command_prefix=command_prefix,
+            intents=create_intents(),
+            help_command=None,
+        )
+        # Lock de concorrência para operações de economia/mercado
         self.economy_lock = asyncio.Lock()
 
     async def setup_hook(self) -> None:
         """
-        Hook que é chamado após o login, mas antes de se conectar ao WebSocket.
-        Ideal para carregar extensões.
+        Executado antes da conexão WebSocket.
+        Varre a pasta /cogs e carrega apenas extensões válidas (ignorando prefixo '_').
         """
         logger.info("Carregando extensões (cogs)...")
-        for filename in os.listdir('./cogs'):
-            if filename.endswith('.py'):
-                cog_name = f'cogs.{filename[:-3]}'
+
+        if not COGS_DIR.exists():
+            logger.error("Diretório de cogs não encontrado: %s", COGS_DIR)
+            return
+
+        for filepath in sorted(COGS_DIR.iterdir()):
+            if filepath.suffix == ".py" and not filepath.name.startswith("_"):
+                cog_name = f"cogs.{filepath.stem}"
                 try:
                     await self.load_extension(cog_name)
-                    logger.info(f'Cog "{cog_name}" carregado com sucesso.')
-                except Exception as e:
-                    # Usar exc_info=True anexa o traceback completo ao log.
-                    logger.error(f'Erro ao carregar o Cog "{cog_name}".', exc_info=True)
-    
+                    logger.info('Cog "%s" carregado com sucesso.', cog_name)
+                except Exception:
+                    logger.error('Erro ao carregar o Cog "%s".', cog_name, exc_info=True)
+
     async def on_ready(self) -> None:
-        """Evento disparado quando o bot está online e pronto."""
-        logger.info(f'Login efetuado com sucesso como {self.user} (ID: {self.user.id})')
-        logger.info('Bot está online e pronto.')
-        logger.info('-----------------------------------------')
+        if self.user:
+            logger.info("Login efetuado com sucesso como %s (ID: %s)", self.user, self.user.id)
+        logger.info("Bot está online e pronto.")
+        logger.info("-----------------------------------------")
 
+    async def on_command_error(self, ctx: commands.Context, error: commands.CommandError) -> None:
+        """Captura exceções disparadas em qualquer comando e devolve feedback claro ao usuário."""
+        if isinstance(error, commands.CommandNotFound):
+            return
 
-bot = DomostBot()
+        causa_original = getattr(error, "original", error)
 
+        if isinstance(causa_original, commands.CommandOnCooldown):
+            minutos, segundos = divmod(causa_original.retry_after, 60)
+            tempo_restante = f"{int(minutos)}m {int(segundos)}s"
+            embed = discord.Embed(
+                title="✋ Calma aí!",
+                description=f"Você precisa esperar mais **{tempo_restante}**.",
+                color=discord.Color.orange(),
+            )
+            await ctx.send(embed=embed, delete_after=10)
 
-# --- 5. Manipulador de Erros Global ---
+        elif isinstance(causa_original, commands.MissingPermissions):
+            await ctx.send(
+                f"❌ {ctx.author.mention}, você não tem permissão para usar este comando!",
+                delete_after=10,
+            )
 
-@bot.event
-async def on_command_error(ctx: commands.Context, error: commands.CommandError) -> None:
-    """
-    Manipulador de erros global para todos os comandos.
-    Captura, trata e loga os erros, fornecendo feedback ao usuário.
-    """
-    # Desembrulha o erro original de exceções como commands.CommandInvokeError
-    causa_original = getattr(error, 'original', error)
+        elif isinstance(causa_original, commands.BotMissingPermissions):
+            perms = ", ".join(causa_original.missing_permissions)
+            await ctx.send(
+                f"❌ Não tenho permissão suficiente para executar este comando (`{perms}`).",
+                delete_after=10,
+            )
 
-    if isinstance(causa_original, commands.CommandOnCooldown):
-        minutos, segundos = divmod(causa_original.retry_after, 60)
-        tempo_restante = f"{int(minutos)}m {int(segundos)}s"
-        embed = discord.Embed(
-            title="✋ Calma aí!",
-            description=f"Você precisa esperar mais **{tempo_restante}**.",
-            color=discord.Color.orange()
-        )
-        await ctx.send(embed=embed, delete_after=10)
-    
-    elif isinstance(causa_original, commands.MissingPermissions):
-        await ctx.send(f"❌ {ctx.author.mention}, você não tem permissão para usar este comando!", delete_after=10)
-    
-    elif isinstance(causa_original, commands.NotOwner):
-        await ctx.send("❌ Este é um comando especial e só pode ser usado pelo meu criador!", delete_after=10)
-    
-    elif isinstance(causa_original, commands.CommandNotFound):
-        # Ignora silenciosamente comandos que não existem para evitar poluição no chat.
-        return
-    
-    else:
-        # Para todos os outros erros, loga o traceback completo e avisa o usuário.
-        logger.error(f"Erro inesperado no comando '{ctx.command}' invocado por '{ctx.author}':", exc_info=causa_original)
-        await ctx.send(f"😵 Ocorreu um erro inesperado. A equipe de desenvolvimento já foi notificada!")
+        elif isinstance(causa_original, commands.NotOwner):
+            await ctx.send(
+                "❌ Este comando é restrito ao desenvolvedor da aplicação.",
+                delete_after=10,
+            )
 
+        elif isinstance(causa_original, commands.NoPrivateMessage):
+            await ctx.send("❌ Este comando só pode ser usado dentro de um servidor.")
 
-# --- 6. Ponto de Entrada Principal ---
+        elif isinstance(causa_original, commands.MissingRequiredArgument):
+            await ctx.send(
+                f"⚠️ Falta o argumento obrigatório `{causa_original.param.name}`. Use `!ajuda` para ver os comandos.",
+                delete_after=12,
+            )
+
+        elif isinstance(causa_original, commands.MemberNotFound):
+            await ctx.send(
+                f"⚠️ Membro `{causa_original.argument}` não encontrado neste servidor.",
+                delete_after=10,
+            )
+
+        elif isinstance(causa_original, commands.BadArgument):
+            await ctx.send(
+                "⚠️ Argumento inválido! Verifique os parâmetros do comando e tente novamente.",
+                delete_after=10,
+            )
+
+        else:
+            logger.error(
+                "Erro inesperado no comando '%s' invocado por '%s':",
+                ctx.command,
+                ctx.author,
+                exc_info=causa_original,
+            )
+            await ctx.send("😵 Ocorreu um erro interno na execução deste comando.")
+
 
 async def main() -> None:
-    """Função principal para iniciar o bot."""
+    configure_logging()
+    load_dotenv(BASE_DIR / ".env")
+    discord_token = os.getenv("DISCORD_TOKEN")
+
+    if not discord_token:
+        logger.critical("ERRO CRÍTICO: O 'DISCORD_TOKEN' não foi encontrado no ambiente.")
+        raise SystemExit("Token não configurado. O bot não pode iniciar.")
+
+    bot = DomostBot()
     async with bot:
-        await bot.start(DISCORD_TOKEN)
+        await bot.start(discord_token)
+
 
 if __name__ == "__main__":
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
-        logger.info("Bot desligado pelo usuário (Ctrl+C).")
-    except Exception as e:
-        logger.critical("Erro fatal ao iniciar o bot:", exc_info=True)
+        logger.info("Encerramento solicitado pelo usuário (Ctrl+C).")
+    except SystemExit:
+        raise
+    except Exception:
+        logger.critical("Falha irrecuperável durante a inicialização:", exc_info=True)

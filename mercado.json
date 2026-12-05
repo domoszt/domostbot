@@ -1,50 +1,50 @@
 {
     "DMS": {
         "nome": "Domost Dynamics",
-        "preco": 29.93,
-        "preco_anterior": 29.15,
-        "tendencia": "alta"
+        "preco": 51.23,
+        "preco_anterior": 51.48,
+        "tendencia": "baixa"
     },
     "VLI": {
         "nome": "Vale a Pena S.A.",
-        "preco": 982.88,
-        "preco_anterior": 1035.18,
-        "tendencia": "baixa"
+        "preco": 1500.19,
+        "preco_anterior": 1414.3,
+        "tendencia": "alta"
     },
     "PTR": {
-        "nome": "Petrobr\u00e1sica",
-        "preco": 14.6,
-        "preco_anterior": 15.99,
-        "tendencia": "baixa"
+        "nome": "Petrobrásica",
+        "preco": 15.64,
+        "preco_anterior": 16.58,
+        "tendencia": "estavel"
     },
     "ITU": {
         "nome": "Banco Itudo",
-        "preco": 9.64,
-        "preco_anterior": 9.28,
-        "tendencia": "alta"
+        "preco": 16.85,
+        "preco_anterior": 16.73,
+        "tendencia": "estavel"
     },
     "MGL": {
         "nome": "Magazine Luiza & Cia",
-        "preco": 2.02,
-        "preco_anterior": 2.07,
-        "tendencia": "alta"
-    },
-    "APPL": {
-        "nome": "Ma\u00e7\u00e3 Inc.",
-        "preco": 1009.76,
-        "preco_anterior": 961.25,
+        "preco": 2.72,
+        "preco_anterior": 2.68,
         "tendencia": "estavel"
     },
+    "APPL": {
+        "nome": "Maçã Inc.",
+        "preco": 1024.14,
+        "preco_anterior": 1029.72,
+        "tendencia": "baixa"
+    },
     "AMZN": {
-        "nome": "Amaz\u00f4nia Prime",
-        "preco": 284.03,
-        "preco_anterior": 264.43,
-        "tendencia": "alta"
+        "nome": "Amazônia Prime",
+        "preco": 330.96,
+        "preco_anterior": 336.41,
+        "tendencia": "estavel"
     },
     "TSL": {
         "nome": "Tesla Motors Corporation",
-        "preco": 187.59,
-        "preco_anterior": 177.74,
+        "preco": 247.36,
+        "preco_anterior": 229.59,
         "tendencia": "alta"
     }
 }
